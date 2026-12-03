@@ -1,0 +1,36 @@
+flowchart TD
+    start(["POST /auth/signup"])
+    token{"signupToken 파싱"}
+    invalidToken["401 · INVALID_SIGNUP_TOKEN<br/>서명·형식 불일치"]
+    expiredToken["401 · EXPIRED_SIGNUP_TOKEN<br/>소셜 인증부터 다시"]
+    dup{"같은 소셜 계정<br/>이미 가입?"}
+    already["409 · ALREADY_SIGNED_UP<br/>_SOCIAL_ACCOUNT"]
+    pending{"네이버·애플<br/>PendingSocialSignup 유효?"}
+    terms{"약관 동의 검증"}
+    termNotFound["404 · NOT_FOUND<br/>없는 termVersionId"]
+    notConsentable["400 · TERM_NOT_CONSENTABLE<br/>고지형·비회원 약관 포함"]
+    requiredMissing["400 · REQUIRED_TERM<br/>_NOT_AGREED"]
+    save["Member · SocialAccount<br/>TermAgreement 저장"]
+    issue["토큰 발급<br/>PendingSocialSignup 삭제"]
+    ok(["200 · TokenResponse"])
+    start --> token
+    token -->|검증 실패| invalidToken
+    token -->|만료| expiredToken
+    token -->|통과| dup
+    dup -->|있음| already
+    dup -->|없음| pending
+    pending -->|없음·TTL 지남| expiredToken
+    pending -->|유효 · 카카오는 생략| terms
+    terms -->|버전 없음| termNotFound
+    terms -->|동의 대상 아님| notConsentable
+    terms -->|필수 누락| requiredMissing
+    terms -->|통과| save
+    save --> issue
+    issue --> ok
+    style invalidToken fill:#fde2e2,stroke:#d9534f,stroke-width:2px,color:#1a1a1a
+    style expiredToken fill:#fde2e2,stroke:#d9534f,stroke-width:2px,color:#1a1a1a
+    style already fill:#fde2e2,stroke:#d9534f,stroke-width:2px,color:#1a1a1a
+    style termNotFound fill:#fde2e2,stroke:#d9534f,stroke-width:2px,color:#1a1a1a
+    style notConsentable fill:#fde2e2,stroke:#d9534f,stroke-width:2px,color:#1a1a1a
+    style requiredMissing fill:#fde2e2,stroke:#d9534f,stroke-width:2px,color:#1a1a1a
+    style ok fill:#def5e1,stroke:#2e9e4f,stroke-width:2px,color:#1a1a1a

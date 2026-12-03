@@ -1,0 +1,40 @@
+{
+  "name": "upsight-b2c-api",
+  "baseCommit": "46f630f",
+  "targetRef": "origin/main",
+  "sprint": "sprint3",
+  "canvas": "/Users/me/obsidian-vault/설계/기능맵/upsight-b2c-api 기능맵.canvas",
+  "idFiles": [
+    "src/main/kotlin/pro/b2c/back/settings/exception/ErrorCode.kt"
+  ],
+  "outcomeClasses": ["ErrorCode"],
+  "skipIds": [
+    "INTERNAL_SERVER_ERROR",
+    "UNAUTHORIZED",
+    "FORBIDDEN",
+    "INVALID_PARAMETER",
+    "BAD_REQUEST",
+    "INVALID_JSON",
+    "INVALID_ACCESS_TOKEN",
+    "EXPIRED_ACCESS_TOKEN"
+  ],
+  "sourcePattern": "src/main/kotlin/.*/(usecase/.*UseCase|controller/.*Controller|components/.*Listener|scheduler/.*Scheduler)\\.kt$",
+  "sections": [
+    {
+      "title": "auth",
+      "features": ["kakao-login", "naver-login", "apple-login", "signup", "refresh-token", "logout"]
+    },
+    {
+      "title": "document",
+      "features": ["save-document", "issue-worker-link", "sign-public-worker-link"]
+    },
+    {
+      "title": "시스템",
+      "features": ["file-delete-scheduler", "member-withdrawal-cleaner"]
+    },
+    {
+      "title": "개발 중",
+      "pending": ["GetNoticesUseCase", "GetAppLatestVersionUseCase"]
+    }
+  ]
+}

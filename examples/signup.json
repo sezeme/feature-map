@@ -1,0 +1,106 @@
+{
+  "id": "signup",
+  "title": "회원가입",
+  "area": "public",
+  "endpoint": "POST /api/v1/auth/signup",
+  "summary": "가입 토큰과 약관 동의를 검증한 뒤 회원·소셜 계정·동의 이력을 저장하고 토큰을 발급한다. 네이버·애플은 로그인 때 맡긴 소셜 refresh token 이 남아 있어야 한다.",
+  "nodes": [
+    {
+      "id": "start",
+      "kind": "start",
+      "label": "POST /auth/signup",
+      "src": "src/main/kotlin/pro/b2c/back/domain/auth/controller/AuthController.kt"
+    },
+    {
+      "id": "token",
+      "kind": "cond",
+      "label": "signupToken 파싱",
+      "src": "src/main/kotlin/pro/b2c/back/domain/auth/components/SignupTokenProvider.kt"
+    },
+    {
+      "id": "invalidToken",
+      "kind": "fail",
+      "label": "401 · INVALID_SIGNUP_TOKEN\n서명·형식 불일치",
+      "ids": ["INVALID_SIGNUP_TOKEN"]
+    },
+    {
+      "id": "expiredToken",
+      "kind": "fail",
+      "label": "401 · EXPIRED_SIGNUP_TOKEN\n소셜 인증부터 다시",
+      "ids": ["EXPIRED_SIGNUP_TOKEN"]
+    },
+    {
+      "id": "dup",
+      "kind": "cond",
+      "label": "같은 소셜 계정\n이미 가입?",
+      "src": "src/main/kotlin/pro/b2c/back/domain/auth/usecase/SignupUseCase.kt"
+    },
+    {
+      "id": "already",
+      "kind": "fail",
+      "label": "409 · ALREADY_SIGNED_UP\n_SOCIAL_ACCOUNT",
+      "ids": ["ALREADY_SIGNED_UP_SOCIAL_ACCOUNT"]
+    },
+    {
+      "id": "pending",
+      "kind": "cond",
+      "label": "네이버·애플\nPendingSocialSignup 유효?",
+      "src": "src/main/kotlin/pro/b2c/back/domain/auth/usecase/SignupUseCase.kt"
+    },
+    {
+      "id": "terms",
+      "kind": "cond",
+      "label": "약관 동의 검증",
+      "src": "src/main/kotlin/pro/b2c/back/domain/auth/usecase/SignupUseCase.kt"
+    },
+    {
+      "id": "termNotFound",
+      "kind": "fail",
+      "label": "404 · NOT_FOUND\n없는 termVersionId",
+      "ids": ["NOT_FOUND"]
+    },
+    {
+      "id": "notConsentable",
+      "kind": "fail",
+      "label": "400 · TERM_NOT_CONSENTABLE\n고지형·비회원 약관 포함",
+      "ids": ["TERM_NOT_CONSENTABLE"]
+    },
+    {
+      "id": "requiredMissing",
+      "kind": "fail",
+      "label": "400 · REQUIRED_TERM\n_NOT_AGREED",
+      "ids": ["REQUIRED_TERM_NOT_AGREED"]
+    },
+    {
+      "id": "save",
+      "kind": "step",
+      "label": "Member · SocialAccount\nTermAgreement 저장"
+    },
+    {
+      "id": "issue",
+      "kind": "step",
+      "label": "토큰 발급\nPendingSocialSignup 삭제"
+    },
+    {
+      "id": "ok",
+      "kind": "success",
+      "label": "200 · TokenResponse"
+    }
+  ],
+  "edges": [
+    { "from": "start", "to": "token" },
+    { "from": "token", "to": "invalidToken", "label": "검증 실패", "kind": "fail" },
+    { "from": "token", "to": "expiredToken", "label": "만료", "kind": "fail" },
+    { "from": "token", "to": "dup", "label": "통과", "kind": "ok" },
+    { "from": "dup", "to": "already", "label": "있음", "kind": "fail" },
+    { "from": "dup", "to": "pending", "label": "없음", "kind": "ok" },
+    { "from": "pending", "to": "expiredToken", "label": "없음·TTL 지남", "kind": "fail" },
+    { "from": "pending", "to": "terms", "label": "유효 · 카카오는 생략", "kind": "ok" },
+    { "from": "terms", "to": "termNotFound", "label": "버전 없음", "kind": "fail" },
+    { "from": "terms", "to": "notConsentable", "label": "동의 대상 아님", "kind": "fail" },
+    { "from": "terms", "to": "requiredMissing", "label": "필수 누락", "kind": "fail" },
+    { "from": "terms", "to": "save", "label": "통과", "kind": "ok" },
+    { "from": "save", "to": "issue" },
+    { "from": "issue", "to": "ok" }
+  ]
+}
