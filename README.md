@@ -59,11 +59,13 @@ python3 render.py <레포>/.ua/feature-map --out "<볼트>/기능맵/<서비스>
 |---|---|
 | `SKILL.md` | Claude가 따르는 절차. 규칙·저장 위치·meta.json 키 설명 |
 | `prompts/analyze.md` | 유즈케이스별 분석 에이전트 지시문(처음) |
+| `prompts/analyze-renderer.md` | 내보내기 렌더러(서식 × 포맷) 트리를 그릴 때 analyze.md 뒤에 붙이는 지시문 |
 | `prompts/update.md` | "다음 스프린트" 때 analyze.md 뒤에 붙이는 지시문 |
 | `check.py` | 트리 JSON 검사. 어느 트리에도 안 나온 ErrorCode를 알려줌 |
 | `affected.py` | 기준 커밋 이후 바뀐 파일로 다시 분석할 유즈케이스를 고름 |
 | `render.py` | JSON → 도메인(구역)마다 옵시디언 캔버스 한 장 |
 | `puppeteer.json` | mmdc가 쓸 Chrome 경로 |
+| `mermaid.json` | 카드 크기를 잴 때 쓰는 mermaid 글꼴 설정. 옵시디언 본문 글꼴과 맞춘다 |
 | `examples/meta.json` | 메타 파일 예시 |
 | `examples/signup.json` | 유즈케이스 트리 예시(회원가입) |
 | `examples/signup.mmd` · `.png` | 위 JSON이 그려지는 모습(mermaid 코드 · 렌더 이미지). 설치 없이 결과물 모양을 볼 때 |

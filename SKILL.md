@@ -20,6 +20,7 @@ argument-hint: "[다음 스프린트 | <유즈케이스 id>…] [--repo <경로>
 - repository 쿼리 내부, mapper, 로깅, DTO 변환은 그리지 않는다.
 - 모든 요청에 공통으로 걸리는 실패는 트리마다 그리지 않는다. 인증 필터의 401, `@Valid` 실패의 400(`VALIDATION_FAILED`), `GlobalExceptionHandler`의 500이 여기에 해당한다. 범례에 한 번만 둔다. 단 유즈케이스 안에서 직접 `VALIDATION_FAILED`를 던지면 그린다.
 - 이벤트 발행은 `event` 노드로 그리고, 리스너(`@EventListener`·`@TransactionalEventListener`)와 `scheduler/`의 `@Scheduled` 잡은 각각 별도 트리로 그린다. 시작 노드는 이벤트 이름이나 cron이다.
+- **내보내기 렌더러는 예외로 내부 로직까지 그린다.** `ExportDocumentUseCase` 트리는 렌더러 선택에서 끝나고, `DocumentRenderer` 구현(서식 `FormLayout` × 포맷 PDF·DOCX·XLSX)마다 트리를 따로 둔다. id는 `export-<layout>-<format>`이다. 빈 값 처리, 행 수에 따른 쪽 넘김, 결재란 수, 제목 맞춤, 날짜 파싱, 글꼴에 없는 글자 치환처럼 문서 내용에 따라 결과 파일이 달라지는 분기만 그리고, 좌표·크기·글꼴·테두리는 그리지 않는다. 지시문은 `prompts/analyze.md` 뒤에 `prompts/analyze-renderer.md`를 붙인다. 서식 하나의 세 포맷은 에이전트 하나가 맡아 같은 로직에 같은 노드 이름을 쓰게 한다.
 - 결과물은 **도메인(구역)마다 캔버스 한 장**이다. 전체를 한 장에 모으지 않고, 유즈케이스별 노트도 따로 만들지 않는다.
 - **늘 최신 코드 상태만 보여준다.** 무엇이 바뀌었는지 표시하지 않는다. 지난 모습은 릴리즈 노트와 git이 맡는다.
 - 개발 중인 유즈케이스(아직 `targetRef`에 머지되지 않음)는 그리지 않고 "개발 중" 카드에 이름만 둔다. 머지되면 그린다.
@@ -59,7 +60,7 @@ argument-hint: "[다음 스프린트 | <유즈케이스 id>…] [--repo <경로>
 | `outcomeClasses` | `["ErrorCode"]` |
 | `skipIds` | 빠짐 검사에서 뺄 공통 ErrorCode 목록 |
 | `sourcePattern` | 새 유즈케이스 후보로 볼 경로 정규식. 기본 `src/main/kotlin/.*/(usecase/.*UseCase\|controller/.*Controller\|components/.*Listener\|scheduler/.*Scheduler)\.kt$` |
-| `sections` | 구역. 도메인 패키지 하나가 한 구역이고, 구역 하나가 캔버스 한 장이다. `{title, features:[id…]}`. 개발 중 목록은 `{title, pending:[이름…]}` |
+| `sections` | 구역. 도메인 패키지 하나가 한 구역이고, 구역 하나가 캔버스 한 장이다. `{title, features:[id…]}`. 한 줄에 6개씩 놓고 넘으면 다음 줄로 내린다. `features` 안에 리스트를 넣으면 그 리스트가 한 줄이 된다(예: export 구역에서 서식 하나의 PDF·DOCX·XLSX를 한 줄에 `["export-document", ["export-safety-edu-log-pdf", "export-safety-edu-log-docx", "export-safety-edu-log-xlsx"], …]`). 개발 중 목록은 `{title, pending:[이름…]}` |
 
 ## 유즈케이스 트리 JSON
 
@@ -122,6 +123,7 @@ argument-hint: "[다음 스프린트 | <유즈케이스 id>…] [--repo <경로>
 
 - 레포 코드를 고치지 않는다. 쓰는 곳은 `.ua/feature-map/`뿐이다.
 - repository·JPA 쿼리 내부, mapper, 로깅을 그리지 않는다.
+- 렌더러 트리에 좌표·크기·글꼴·색·테두리·병합 범위를 그리지 않는다.
 - 공통 401·400·500을 트리마다 그리지 않는다.
 - 생성된 캔버스를 손으로 고치지 않는다. 틀리면 JSON이나 `render.py`를 고친다.
 - 바뀐 부분을 색으로 표시하지 않는다. 기능맵은 늘 최신 상태만 보여준다.

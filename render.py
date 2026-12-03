@@ -22,10 +22,35 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 MMDC = os.path.join(HERE, "node_modules/.bin/mmdc")
 PUPPETEER = os.path.join(HERE, "puppeteer.json")
+MERMAID_CONFIG = os.path.join(HERE, "mermaid.json")  # 옵시디언 본문 글꼴과 같은 글꼴로 잰다
 
-CARD_GAP, SECTION_GAP, PAD = 80, 200, 40
-HEAD_H = 185  # 카드 제목 + endpoint + 요약 두 줄
-SCALE = 1.08  # 옵시디언 글꼴이 mermaid 기본 글꼴보다 조금 넓다
+CARD_GAP, SECTION_GAP = 80, 200
+# 카드가 그림보다 작으면 옵시디언이 그림을 자르고 스크롤을 붙인다 — 모자라느니 남게 잡는다
+PAD_W, PAD_H = 96, 80   # 캔버스 카드 안쪽 여백(좌우 24px씩) + 여유
+SCALE = 1.15            # 잰 크기에 곱하는 여유. 옵시디언 테마의 글꼴·줄 간격 차이를 흡수한다
+ROW_MAX = 6             # 한 줄에 놓는 카드 수. 넘으면 다음 줄로 내린다
+ROW_GAP = 140           # 줄 사이 간격 — 카드 그룹 라벨이 들어갈 자리 포함
+MIN_W = 560             # 좁은 트리도 제목·요약이 지나치게 줄바꿈되지 않게 하는 최소 폭
+LINE_H, TITLE_H, ENDPOINT_H, HEAD_MARGIN = 28, 64, 44, 56
+
+
+def text_width(text, size=16):
+    """글자 폭 어림 — 한글·전각은 size, 그 외는 size 의 0.6."""
+    return sum(size if ord(ch) > 0x2E7F else size * 0.6 for ch in text)
+
+
+def lines(text, width, size=16):
+    return max(1, -(-int(text_width(text, size)) // max(1, int(width))))
+
+
+def head_height(f, width):
+    """카드 머리(제목 + endpoint + 요약)의 높이. 요약은 카드 폭에 따라 줄 수가 달라진다."""
+    inner = width - 48
+    title = f"{AREA.get(f.get('area'), '')} · {f['title']}"
+    h = TITLE_H * lines(title, inner, 26) + HEAD_MARGIN
+    if f.get("endpoint"):
+        h += ENDPOINT_H * lines(f["endpoint"], inner, 15)
+    return h + LINE_H * lines(f.get("summary", ""), inner)
 
 # kind → mermaid 모양 (여는 괄호, 닫는 괄호). step 은 기본 사각형
 SHAPE = {"start": ('(["', '"])'), "success": ('(["', '"])'), "end": ('(["', '"])'),
@@ -85,7 +110,7 @@ def measure(features):
             for f in features:
                 fp.write("```mermaid\n" + mermaid(f, f.get("_dir", "TD")) + "\n```\n\n")
         out = os.path.join(tmp, "out.md")
-        r = subprocess.run([MMDC, "-q", "-p", PUPPETEER, "-i", md, "-o", out],
+        r = subprocess.run([MMDC, "-q", "-p", PUPPETEER, "-c", MERMAID_CONFIG, "-i", md, "-o", out],
                            capture_output=True, text=True)
         if r.returncode:
             print(r.stderr, file=sys.stderr)
@@ -123,6 +148,30 @@ def card_label(f):
     return f"{area.split(' ')[0] + ' ' if area else ''}{f['title']}"
 
 
+def rows_of(section):
+    """구역의 카드를 줄 단위로 나눈다.
+
+    features 의 항목이 리스트면 그 리스트가 한 줄이다(예: 서식 하나의 PDF·DOCX·XLSX 를 한 줄에).
+    문자열이 이어지면 ROW_MAX 개씩 끊어 줄을 만든다.
+    """
+    rows, flat = [], []
+    for item in section.get("features", []):
+        if isinstance(item, list):
+            if flat:
+                rows += [flat[i:i + ROW_MAX] for i in range(0, len(flat), ROW_MAX)]
+                flat = []
+            rows.append(item)
+        else:
+            flat.append(item)
+    if flat:
+        rows += [flat[i:i + ROW_MAX] for i in range(0, len(flat), ROW_MAX)]
+    return rows
+
+
+def ids_of(section):
+    return [i for row in rows_of(section) for i in row]
+
+
 def card(f):
     area = AREA.get(f.get("area"), "")
     head = f"## {area + ' · ' if area else ''}{f['title']}"
@@ -138,22 +187,24 @@ def render(src_dir):
         if name.endswith(".json") and name != "meta.json":
             f = json.load(open(os.path.join(src_dir, name), encoding="utf-8"))
             feats[f["id"]] = f
-    placed = [i for s in meta["sections"] for i in s.get("features", [])]
+    placed = [i for s in meta["sections"] for i in ids_of(s)]
     loose = sorted(set(feats) - set(placed))
     sections = meta["sections"] + ([{"title": "미분류", "features": loose}] if loose else [])
 
-    order = [feats[i] for s in sections for i in s.get("features", []) if i in feats]
+    order = [feats[i] for s in sections for i in ids_of(s) if i in feats]
     sizes = measure(order) or [guess(f) for f in order]
-    size = {f["id"]: (int(w * SCALE) + PAD, int(h * SCALE) + HEAD_H + PAD)
-            for f, (w, h) in zip(order, sizes)}
+    size = {}
+    for f, (w, h) in zip(order, sizes):
+        cw = max(MIN_W, int(w * SCALE) + PAD_W)
+        size[f["id"]] = (cw, int(h * SCALE) + head_height(f, cw) + PAD_H)
 
     # 범례 — 글 대신 실제 트리와 같은 모양·색으로 그린다
     (lw, lh), = measure([dict(LEGEND, _dir="LR")]) or [(1100, 260)]
-    lw, lh = int(lw * SCALE) + PAD, int(lh * SCALE) + 130 + PAD
+    lw, lh = int(lw * SCALE) + PAD_W, int(lh * SCALE) + 130 + PAD_H
     head_h = 160
     canvases = []
     for s in sections:
-        count = sum(1 for i in s.get("features", []) if i in feats)
+        count = sum(1 for i in ids_of(s) if i in feats)
         if not count and not s.get("pending"):
             continue
         head = (f"# {meta['name']} 기능맵 · {s['title']}\n"
@@ -163,21 +214,26 @@ def render(src_dir):
                  {"id": nid("legend", s["title"]), "type": "text",
                   "text": "## 읽는 법\n" + LEGEND_NOTE + "\n```mermaid\n" + mermaid(LEGEND, "LR") + "\n```",
                   "x": 800, "y": 0, "width": lw, "height": lh}]
-        top, x, row_h = max(head_h, lh) + SECTION_GAP, PAD, 0
-        for fid in s.get("features", []):
-            if fid not in feats:
-                continue
-            f, (w, h) = feats[fid], size[fid]
-            nodes.append({"id": nid(fid), "type": "text", "text": card(f),
-                          "x": x, "y": top + CARD_TOP, "width": w, "height": h})
-            # 카드마다 그룹을 씌운다 — 그룹 라벨은 축소해도 화면 크기가 유지돼 멀리서도 이름이 읽힌다
-            frame = {"id": nid("frame", fid), "type": "group", "label": card_label(f),
-                     "x": x - FRAME_PAD, "y": top + CARD_TOP - FRAME_PAD,
-                     "width": w + 2 * FRAME_PAD, "height": h + 2 * FRAME_PAD}
-            if AREA_COLOR.get(f.get("area")):
-                frame["color"] = AREA_COLOR[f["area"]]
-            nodes.append(frame)
-            x, row_h = x + w + CARD_GAP, max(row_h, h)
+        top, x = max(head_h, lh) + SECTION_GAP, FRAME_PAD
+        for row in rows_of(s):
+            x, row_h = FRAME_PAD, 0
+            for fid in row:
+                if fid not in feats:
+                    continue
+                f, (w, h) = feats[fid], size[fid]
+                nodes.append({"id": nid(fid), "type": "text", "text": card(f),
+                              "x": x, "y": top + CARD_TOP, "width": w, "height": h})
+                # 카드마다 그룹을 씌운다 — 그룹 라벨은 축소해도 화면 크기가 유지돼 멀리서도 이름이 읽힌다
+                frame = {"id": nid("frame", fid), "type": "group", "label": card_label(f),
+                         "x": x - FRAME_PAD, "y": top + CARD_TOP - FRAME_PAD,
+                         "width": w + 2 * FRAME_PAD, "height": h + 2 * FRAME_PAD}
+                if AREA_COLOR.get(f.get("area")):
+                    frame["color"] = AREA_COLOR[f["area"]]
+                nodes.append(frame)
+                x, row_h = x + w + CARD_GAP, max(row_h, h)
+            if row_h:
+                top += row_h + 2 * FRAME_PAD + ROW_GAP
+                x = FRAME_PAD
         if s.get("pending"):
             text = "## " + s["title"] + "\n" + "\n".join(f"- {p}" for p in s["pending"])
             h = 100 + 34 * len(s["pending"])
