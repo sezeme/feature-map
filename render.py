@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""기능 트리 JSON 들 → 옵시디언 Canvas 한 장 (기능맵).
+"""유즈케이스 트리 JSON 들 → 구역(도메인)마다 옵시디언 Canvas 한 장 (기능맵).
 
 유즈케이스 하나 = 카드 하나. 카드 안에 mermaid 트리를 그대로 넣는다 — 배치·선 정리는
-mermaid 가 하고, 캔버스는 카드를 구역(meta.sections)별 줄로 늘어놓기만 한다.
+mermaid 가 하고, 캔버스는 구역(meta.sections) 하나의 카드를 한 줄로 늘어놓기만 한다.
 카드 크기는 mermaid 를 실제로 렌더해 잰다(mmdc + 로컬 Chrome) — 짐작하면 스크롤이
 생기거나 글자가 작아진다. 기능맵은 늘 최신 상태만 보여준다 — 무엇이 바뀌었는지는
 릴리즈 노트 몫이라 여기서 표시하지 않는다.
 
-사용: render.py <레포/.ua/feature-map> --out <canvas>
+사용: render.py <레포/.ua/feature-map> --out <캔버스 폴더>
+결과: <캔버스 폴더>/<구역 title>.canvas
 """
 import argparse
 import hashlib
@@ -111,6 +112,17 @@ def guess(f):
 AREA = {"member": "🔐 회원", "public": "🌐 공개", "backdoor": "🛠 백도어", "system": "⚙️ 시스템"}
 
 
+# 캔버스 색 프리셋(1 빨강 · 2 주황 · 3 노랑 · 4 초록 · 5 청록 · 6 보라). 회원은 기본색
+AREA_COLOR = {"public": "4", "backdoor": "2", "system": "6"}
+CARD_TOP = 110   # 구역 그룹 위쪽에서 카드까지 — 카드 그룹 라벨이 들어갈 자리
+FRAME_PAD = 16   # 카드와 카드 그룹 테두리 사이
+
+
+def card_label(f):
+    area = AREA.get(f.get("area"), "")
+    return f"{area.split(' ')[0] + ' ' if area else ''}{f['title']}"
+
+
 def card(f):
     area = AREA.get(f.get("area"), "")
     head = f"## {area + ' · ' if area else ''}{f['title']}"
@@ -135,52 +147,57 @@ def render(src_dir):
     size = {f["id"]: (int(w * SCALE) + PAD, int(h * SCALE) + HEAD_H + PAD)
             for f, (w, h) in zip(order, sizes)}
 
-    head = (f"# {meta['name']} 기능맵\n"
-            f"기준 `{meta.get('targetRef', 'origin/main')}` @ `{meta['baseCommit']}` · {meta['sprint']}")
-    head_h = 160
-    nodes = [{"id": nid("header"), "type": "text", "text": head,
-              "x": 0, "y": 0, "width": 760, "height": head_h}]
     # 범례 — 글 대신 실제 트리와 같은 모양·색으로 그린다
     (lw, lh), = measure([dict(LEGEND, _dir="LR")]) or [(1100, 260)]
     lw, lh = int(lw * SCALE) + PAD, int(lh * SCALE) + 130 + PAD
-    nodes.append({"id": nid("legend"), "type": "text",
-                  "text": "## 읽는 법\n" + LEGEND_NOTE + "\n```mermaid\n" + mermaid(LEGEND, "LR") + "\n```",
-                  "x": 800, "y": 0, "width": lw, "height": lh})
-    y = max(head_h, lh) + SECTION_GAP
+    head_h = 160
+    canvases = []
     for s in sections:
-        top, x, row_h = y, PAD, 0
+        count = sum(1 for i in s.get("features", []) if i in feats)
+        if not count and not s.get("pending"):
+            continue
+        head = (f"# {meta['name']} 기능맵 · {s['title']}\n"
+                f"기준 `{meta.get('targetRef', 'origin/main')}` @ `{meta['baseCommit']}` · {meta['sprint']}")
+        nodes = [{"id": nid("header", s["title"]), "type": "text", "text": head,
+                  "x": 0, "y": 0, "width": 760, "height": head_h},
+                 {"id": nid("legend", s["title"]), "type": "text",
+                  "text": "## 읽는 법\n" + LEGEND_NOTE + "\n```mermaid\n" + mermaid(LEGEND, "LR") + "\n```",
+                  "x": 800, "y": 0, "width": lw, "height": lh}]
+        top, x, row_h = max(head_h, lh) + SECTION_GAP, PAD, 0
         for fid in s.get("features", []):
             if fid not in feats:
                 continue
             f, (w, h) = feats[fid], size[fid]
-            node = {"id": nid(fid), "type": "text", "text": card(f),
-                    "x": x, "y": top + 60, "width": w, "height": h}
-            nodes.append(node)
+            nodes.append({"id": nid(fid), "type": "text", "text": card(f),
+                          "x": x, "y": top + CARD_TOP, "width": w, "height": h})
+            # 카드마다 그룹을 씌운다 — 그룹 라벨은 축소해도 화면 크기가 유지돼 멀리서도 이름이 읽힌다
+            frame = {"id": nid("frame", fid), "type": "group", "label": card_label(f),
+                     "x": x - FRAME_PAD, "y": top + CARD_TOP - FRAME_PAD,
+                     "width": w + 2 * FRAME_PAD, "height": h + 2 * FRAME_PAD}
+            if AREA_COLOR.get(f.get("area")):
+                frame["color"] = AREA_COLOR[f["area"]]
+            nodes.append(frame)
             x, row_h = x + w + CARD_GAP, max(row_h, h)
         if s.get("pending"):
             text = "## " + s["title"] + "\n" + "\n".join(f"- {p}" for p in s["pending"])
             h = 100 + 34 * len(s["pending"])
             nodes.append({"id": nid("pending", s["title"]), "type": "text", "text": text,
-                          "x": x, "y": top + 60, "width": 420, "height": h, "color": "5"})
-            x, row_h = x + 420 + CARD_GAP, max(row_h, h)
-            label = "개발 중"
-        else:
-            label = s["title"]
-        nodes.append({"id": nid("section", s["title"]), "type": "group", "label": label,
-                      "x": 0, "y": top, "width": x - CARD_GAP + PAD, "height": row_h + 60 + PAD})
-        y = top + row_h + 60 + PAD + SECTION_GAP
-    return {"nodes": nodes, "edges": []}, len(order)
+                          "x": x, "y": top + CARD_TOP, "width": 420, "height": h, "color": "5"})
+        canvases.append((s["title"], {"nodes": nodes, "edges": []}, count))
+    return canvases
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("src_dir")
-    ap.add_argument("--out", required=True)
+    ap.add_argument("--out", required=True, help="캔버스를 둘 폴더. 구역(도메인)마다 <구역>.canvas 한 장")
     a = ap.parse_args()
-    canvas, n = render(a.src_dir)
-    with open(a.out, "w", encoding="utf-8") as fp:
-        json.dump(canvas, fp, ensure_ascii=False, indent="\t")
-    print(f"{a.out}: 트리 {n}개", file=sys.stderr)
+    os.makedirs(a.out, exist_ok=True)
+    for title, canvas, n in render(a.src_dir):
+        path = os.path.join(a.out, title.replace("/", "-") + ".canvas")
+        with open(path, "w", encoding="utf-8") as fp:
+            json.dump(canvas, fp, ensure_ascii=False, indent="\t")
+        print(f"{path}: 트리 {n}개", file=sys.stderr)
 
 
 if __name__ == "__main__":

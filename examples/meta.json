@@ -3,7 +3,7 @@
   "baseCommit": "46f630f",
   "targetRef": "origin/main",
   "sprint": "sprint3",
-  "canvas": "/Users/me/obsidian-vault/설계/기능맵/upsight-b2c-api 기능맵.canvas",
+  "canvasDir": "/Users/me/obsidian-vault/설계/기능맵/upsight-b2c-api",
   "idFiles": [
     "src/main/kotlin/pro/b2c/back/settings/exception/ErrorCode.kt"
   ],
@@ -29,8 +29,12 @@
       "features": ["save-document", "issue-worker-link", "sign-public-worker-link"]
     },
     {
-      "title": "시스템",
-      "features": ["file-delete-scheduler", "member-withdrawal-cleaner"]
+      "title": "스케줄러",
+      "features": ["file-delete-scheduler", "stt-export-scheduler"]
+    },
+    {
+      "title": "이벤트 리스너",
+      "features": ["member-withdrawal-cleaner", "document-image-cleaner"]
     },
     {
       "title": "개발 중",

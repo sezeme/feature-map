@@ -1,10 +1,10 @@
 # feature-map — 유즈케이스 기능맵 스킬 (Claude Code)
 
 Spring Boot(Kotlin) API 서버 코드를 읽어 **"요청·이벤트·cron이 들어오면 → 어떤 검증·조건으로 갈려 → 어떤 부수효과를 거쳐 → 어느 응답·ErrorCode로 끝나는가"**를
-유즈케이스별 트리로 뽑고, 옵시디언 캔버스 **한 장**에 유즈케이스마다 mermaid 카드로 그립니다.
+유즈케이스별 트리로 뽑고, **도메인마다** 옵시디언 캔버스 한 장에 유즈케이스별 mermaid 카드로 그립니다.
 
 ```
-.ua/feature-map/*.json  ──render.py──▶  <서비스> 기능맵.canvas  (옵시디언)
+.ua/feature-map/*.json  ──render.py──▶  <캔버스 폴더>/<도메인>.canvas  (옵시디언)
         ▲
    Claude 에이전트가 코드 읽고 작성 (prompts/analyze.md)
 ```
@@ -39,7 +39,7 @@ Spring Boot(Kotlin) API 서버 코드를 읽어 **"요청·이벤트·cron이 �
 ```bash
 python3 check.py <레포>                          # 형식·근거·ErrorCode 빠짐 검사
 python3 affected.py <레포> [--to HEAD]           # 바뀐 파일 → 다시 그릴 유즈케이스
-python3 render.py <레포>/.ua/feature-map --out "<볼트>/<서비스> 기능맵.canvas"
+python3 render.py <레포>/.ua/feature-map --out "<볼트>/기능맵/<서비스>"   # 도메인마다 <도메인>.canvas
 ```
 
 ## 무엇을 트리로 그리나
@@ -62,7 +62,7 @@ python3 render.py <레포>/.ua/feature-map --out "<볼트>/<서비스> 기능맵
 | `prompts/update.md` | "다음 스프린트" 때 analyze.md 뒤에 붙이는 지시문 |
 | `check.py` | 트리 JSON 검사. 어느 트리에도 안 나온 ErrorCode를 알려줌 |
 | `affected.py` | 기준 커밋 이후 바뀐 파일로 다시 분석할 유즈케이스를 고름 |
-| `render.py` | JSON → 옵시디언 캔버스 한 장 |
+| `render.py` | JSON → 도메인(구역)마다 옵시디언 캔버스 한 장 |
 | `puppeteer.json` | mmdc가 쓸 Chrome 경로 |
 | `examples/meta.json` | 메타 파일 예시 |
 | `examples/signup.json` | 유즈케이스 트리 예시(회원가입) |
@@ -75,7 +75,7 @@ python3 render.py <레포>/.ua/feature-map --out "<볼트>/<서비스> 기능맵
 - `idFiles` · `outcomeClasses`: 실패 결과 enum 파일과 그 클래스 이름(기본 `ErrorCode`). 없으면 `idFiles: []`로 두면 빠짐 검사만 건너뜁니다.
 - `skipIds`: 필터·핸들러가 던지는 공통 코드. 빠짐 검사에서 빼고, 트리에 그리면 경고합니다.
 - `sourcePattern`: 새 유즈케이스 후보로 볼 경로 정규식. 기본값은 `usecase/*UseCase` · `controller/*Controller` · `components/*Listener` · `scheduler/*Scheduler`입니다.
-- `canvas`: 캔버스를 둘 볼트 경로.
+- `canvasDir`: 캔버스를 둘 볼트 폴더.
 
 옵시디언 1.15(Pele 렌더러) 이후 mermaid 노드의 흰 글자 지정이 먹지 않아, 성공·실패·외부 호출·이벤트 노드는
 연한 바탕 + 진한 글자 + 색 테두리로 그립니다(`render.py`의 `STYLE`).
